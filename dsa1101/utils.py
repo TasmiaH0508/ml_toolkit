@@ -20,8 +20,6 @@ import seaborn as sns
 from mlxtend.preprocessing import TransactionEncoder
 from mlxtend.frequent_patterns import apriori, association_rules
 
-import textwrap
-
 '''
 warning: check version for packages 
 '''
@@ -483,14 +481,16 @@ class DecisionTreeUtils:
         return test_encoded
 
     @staticmethod
-    def fit_decision_tree_to_train_data(train_data_encoded_no_label, train_label, min_samples_split=400, max_depth=6, random_state=1101, is_use_max_depth=False, show_prop=True, fig_size=(28, 14), is_plot=True):
+    def fit_decision_tree_to_train_data(train_data_encoded_no_label, train_label, min_samples_split=None, max_depth=None, random_state=1101, show_prop=True, fig_size=(28, 14), is_plot=True):
         '''
         Ensure that the categorical variables have been converted first to strings and are encoded accordingly
         '''
-        # the min_samples_split is the min number of samples before a node is allowed to split again
-        decision_tree = DecisionTreeClassifier(criterion='entropy', min_samples_split=min_samples_split, random_state=random_state)
-        # modify this max_depth param instead if the data size is too large, instead of min_samples_split
-        if is_use_max_depth:
+        if min_samples_split is None and max_depth is None:
+            raise ValueError('Input a value for max_depth or min_samples_split. ')
+        
+        if max_depth is None:
+            decision_tree = DecisionTreeClassifier(criterion='entropy', min_samples_split=min_samples_split, random_state=random_state)
+        else:
             decision_tree = DecisionTreeClassifier(criterion='entropy', max_depth=max_depth, random_state=random_state)
 
         decision_tree.fit(train_data_encoded_no_label, train_label)
@@ -509,48 +509,57 @@ class DecisionTreeUtils:
 
         return decision_tree
 
-    # set list_eval_func as none if multi-class label
     @staticmethod
-    def perform_n_fold_cv_for_decision_tree(encoded_X, y, target_class=None, non_target_class=None,list_eval_func:list=None, max_depth=3, num_folds=5, min_samples_split=400, is_use_max_depth=False, random_state=1101, is_imbalanced=False, threshold=0.5):
+    def predict_probability_with_decision_tree(decision_tree, encoded_test, target_class):
+        return decision_tree.predict_proba(encoded_test)[:, decision_tree.classes_ == target_class]
+
+    @staticmethod
+    def predict_label_with_decision_tree(decision_tree, encoded_test):
+        return decision_tree.predict(encoded_test)
+
+    @staticmethod
+    def perform_cv_for_decision_tree(encoded_x, y, max_depth=None, min_samples_split=None, threshold=0.5, target_class=None, non_target_class=None, list_eval_func:list=None, num_folds=5, random_state=1101, is_imbalanced=False):
         '''
-        Set list_eval_func as None in the case of multi-class labels or if accuracy can be used with no problems
+        Ensure train and test regressor matrices are encoded. 
+
+        Indicate the functions to use under list_eval_func. If left as None, by default, the accuracy function will run. 
+
+        When multiple classes are present, leave list_eval_func as None. 
         '''
         kf = KFold(n_splits=num_folds, shuffle=True, random_state=random_state)
         if is_imbalanced:
             kf = StratifiedKFold(n_splits=num_folds, shuffle=True, random_state=random_state)
 
-        is_multi_class = list_eval_func is None
-        if is_multi_class:
-            res_vec = np.zeros((1, num_folds))
+        if list_eval_func is None:
+            res = np.zeros((1, num_folds))
         else:
-            res_vec = np.zeros((len(list_eval_func), num_folds))
+            res = np.zeros((len(list_eval_func) + 1, num_folds))
 
-        for i, (train_index, test_index) in enumerate(kf.split(encoded_X, y)):
-            dt = DecisionTreeUtils.fit_decision_tree_to_train_data(encoded_X.iloc[train_index], y.iloc[train_index], min_samples_split=min_samples_split, max_depth=max_depth, random_state=random_state, is_use_max_depth=is_use_max_depth, is_plot=False)
+        is_multi_class = list_eval_func is None
+        for j, (train_idx, test_idx) in enumerate(kf.split(encoded_x, y)):
+            train_X = encoded_x.iloc[train_idx]
+            train_Y = y.iloc[train_idx]
+                
+            test_X = encoded_x.iloc[test_idx]
+            test_Y = y.iloc[test_idx]
+
+            DT = DecisionTreeUtils.fit_decision_tree_to_train_data(train_X, train_Y, min_samples_split=min_samples_split, max_depth=max_depth, random_state=random_state, is_plot=False)
 
             if is_multi_class:
-                pred = DecisionTreeUtils.get_predictions_using_decision_tree(dt, encoded_X.iloc[test_index], True)
-                res_vec[0, i] = DecisionTreeUtils.get_accuracy_multi_class(y.iloc[test_index], pred)
+                pred = DecisionTreeUtils.predict_label_with_decision_tree(DT, test_X)
             else:
-                pred_prob = DecisionTreeUtils.get_predictions_using_decision_tree(dt, encoded_X.iloc[test_index], False, target_class)
-                pred = np.where(pred_prob <= threshold, non_target_class, target_class)
+                pred = DecisionTreeUtils.predict_probability_with_decision_tree(DT, test_X, target_class)
+                pred = np.where(pred <= threshold, non_target_class, target_class)
 
-                for j in range(len(list_eval_func)):
-                    eval_func = list_eval_func[j]
-                    res_vec[j, i] = eval_func(y.iloc[test_index], pred, target_class, non_target_class)
+                for i in range(len(list_eval_func)):
+                    func = list_eval_func[i]
+                    curr_res = func(test_Y, pred, target_class, non_target_class)
+                    res[i + 1, j] = curr_res
 
-        return res_vec.mean(axis=1)
-    
-    @staticmethod
-    def get_predictions_using_decision_tree(decision_tree, encoded_data_no_label, is_pred_label, target_class=None):
-        '''
-        In the case of multi-class labels, set is_pred_label as False for ease of use. 
-        '''
-        if is_pred_label:
-            pred = decision_tree.predict(encoded_data_no_label)
-        else:
-            pred = decision_tree.predict_proba(encoded_data_no_label)[:, decision_tree.classes_ == target_class]
-        return pred
+            acc = DecisionTreeUtils.get_accuracy_multi_class(test_Y, pred)
+            res[0, j] = acc
+
+        return res.mean(axis=1) # the first val is for accuracy
 
     @staticmethod
     def get_accuracy_multi_class(true_label, pred):
