@@ -18,6 +18,9 @@ from sklearn.metrics import roc_curve, roc_auc_score
 import seaborn as sns
 
 from mlxtend.preprocessing import TransactionEncoder
+from mlxtend.frequent_patterns import apriori, association_rules
+
+import textwrap
 
 '''
 warning: check version for packages 
@@ -715,4 +718,42 @@ class AssociationRulesUtils:
         return basket
 
     @staticmethod
-    def 
+    def get_frequent_itemsets(encoded_df, min_support, sort_by:str=None, is_ascending=False):
+        frequent_itemsets = apriori(encoded_df, min_support=min_support, use_colnames=True)
+        if sort_by is not None:
+            frequent_itemsets = frequent_itemsets.sort_values(sort_by, ascending=is_ascending)
+        return frequent_itemsets
+
+    @staticmethod
+    def filter_frequent_itemsets_by_length(frequent_itemsets_df, itemset_size, col_name='itemsets', sort_by:str=None, is_ascending=True):
+        filtered_res = frequent_itemsets_df[frequent_itemsets_df[col_name].apply(len) == itemset_size]
+        if sort_by is not None:
+            filtered_res = filtered_res.sort_values(sort_by, ascending=is_ascending)
+        return filtered_res
+
+    @staticmethod
+    def get_metrics_for_itemset(frequent_itemsets_df, metric='confidence', threshold=0.01, sort_by=None, is_ascending=False, keep_cols=('rule', 'support', 'confidence', 'lift', 'leverage')):
+        '''
+        The metric argument is for choosing the column in the returned metrics dataframe will be filtered by, using a threshold value, as input into the function. 
+        '''
+        rules = association_rules(frequent_itemsets_df, metric=metric, min_threshold=threshold)
+
+        rules["antecedents_text"] = rules["antecedents"].apply(
+            lambda x: ", ".join(sorted(list(x)))
+        )
+        rules["consequents_text"] = rules["consequents"].apply(
+            lambda x: ", ".join(sorted(list(x)))
+        )
+
+        rules["rule"] = (
+            rules["antecedents_text"] 
+            + " → " 
+            + rules["consequents_text"]
+        )
+
+        if sort_by is not None:
+            rules = rules.sort_values(sort_by, ascending=is_ascending)
+
+        keep_cols = list(keep_cols)
+        rules = rules[keep_cols]
+        return rules 
