@@ -511,7 +511,7 @@ class DecisionTreeUtils:
 
     @staticmethod
     def predict_probability_with_decision_tree(decision_tree, encoded_test, target_class):
-        return decision_tree.predict_proba(encoded_test)[:, decision_tree.classes_ == target_class]
+        return decision_tree.predict_proba(encoded_test)[:, decision_tree.classes_ == target_class].flatten()
 
     @staticmethod
     def predict_label_with_decision_tree(decision_tree, encoded_test):
