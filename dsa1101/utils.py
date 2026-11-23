@@ -403,7 +403,7 @@ class KNearestNeighbourUtils:
     Target class represents positive label or label of 1. 
     '''
     @staticmethod
-    def scale_data(df_without_label_col):
+    def scale_data(train_df_wo_label, test_df_wo_label=None):
         '''
         Ensure no label column. 
 
@@ -411,11 +411,16 @@ class KNearestNeighbourUtils:
 
         Returns a copy of the original input df that has been transformed. 
         '''
+        mean = train_df_wo_label.mean().values
+        sd = np.std(train_df_wo_label, ddof=0).values
         scaler = StandardScaler()
-        standardised_regressors = scaler.fit_transform(df_without_label_col) # uses ddof=0. i.e. population sd 
-        df = pd.DataFrame(standardised_regressors) # returns dataframe
-        df.columns = df_without_label_col.columns
-        return df
+        normalised_train_df = scaler.fit_transform(train_df_wo_label.copy())
+
+        if test_df_wo_label is None:
+            return normalised_train_df
+        
+        normalised_test_df = (test_df_wo_label.copy() - mean) / sd
+        return normalised_train_df, normalised_test_df
 
     @staticmethod
     def train_KNN_model(train_x, train_y, n_neighbour):
@@ -425,6 +430,9 @@ class KNearestNeighbourUtils:
 
     @staticmethod
     def get_predictions_using_knn_model(knn_model, test_x, target_class):
+        '''
+        Returns probability of being the target class. 
+        '''
         pred = knn_model.predict_proba(test_x)[:, knn_model.classes_ == target_class].flatten()
         return pred
     
@@ -559,7 +567,7 @@ class DecisionTreeUtils:
             acc = DecisionTreeUtils.get_accuracy_multi_class(test_Y, pred)
             res[0, j] = acc
 
-        return res.mean(axis=1) # the first val is for accuracy
+        return res.mean(axis=1) # the first row is for accuracy
 
     @staticmethod
     def get_accuracy_multi_class(true_label, pred):
@@ -617,7 +625,7 @@ class LogisticRegressionUtils:
 # ==========================================
 class KMeansUtils:
     @staticmethod
-    def scale_data(df_without_label_col):
+    def scale_data(train_df_wo_label, test_df_wo_label=None):
         '''
         Ensure no label column. 
     
@@ -625,11 +633,16 @@ class KMeansUtils:
     
         Returns a copy of the original input df that has been transformed. 
         '''
+        mean = train_df_wo_label.mean().values
+        sd = np.std(train_df_wo_label, ddof=0).values
         scaler = StandardScaler()
-        standardised_regressors = scaler.fit_transform(df_without_label_col) # uses ddof=0. i.e. population sd 
-        df = pd.DataFrame(standardised_regressors) # returns dataframe
-        df.columns = df_without_label_col.columns
-        return df
+        normalised_train_df = scaler.fit_transform(train_df_wo_label.copy())
+    
+        if test_df_wo_label is None:
+            return normalised_train_df
+            
+        normalised_test_df = (test_df_wo_label.copy() - mean) / sd
+        return normalised_train_df, normalised_test_df
 
     @staticmethod
     def get_KMeans_model(train_regressor_matrix, k, random_state=1101, n_init=10):
