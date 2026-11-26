@@ -20,10 +20,6 @@ import seaborn as sns
 from mlxtend.preprocessing import TransactionEncoder
 from mlxtend.frequent_patterns import apriori, association_rules
 
-'''
-warning: check version for packages 
-'''
-
 # ==========================================
 # (Numerical summary) Statistical analysis
 # ==========================================
@@ -157,6 +153,14 @@ class GraphicalSummaryUtils:
         return outlier_values
 
     @staticmethod
+    def get_outlier_indices(arr):
+        q1 = arr.quantile(0.25)
+        q3 = arr.quantile(0.75)
+        iqr = q3 - q1
+        is_outlier_arr = np.logical_or(arr < q1 - 1.5 * iqr, arr > q3 + 1.5 * iqr)
+        return arr.index[is_outlier_arr]
+
+    @staticmethod
     def get_boxplot_outlier_indices(arr):
         q1 = arr.quantile(0.25)
         q3 = arr.quantile(0.75)
@@ -211,12 +215,20 @@ class GraphicalSummaryUtils:
     @staticmethod
     def get_row_proportions_from_contingency_table(tab):
         prop_row = tab.div(tab.sum(axis=1), axis=0)
-        print(prop_row)
+        return prop_row
 
     @staticmethod
     def get_col_proportions_from_contingency_table(tab):
         prop_row = tab.div(tab.sum(axis=0), axis=1)
-        print(prop_row)
+        return prop_row
+
+    @staticmethod
+    def plot_line_graph(x, y, xlabel, ylabel, title):
+        plt.plot(x, y, marker='o')
+        plt.xlabel(xlabel)
+        plt.ylabel(ylabel)
+        plt.title(title)
+        plt.show()
 
 
 # ==========================================
@@ -228,12 +240,15 @@ class DataUtils:
         '''
         Important for decision trees.  
 
-        Returns void. Mutates in place. 
+        Returns `void`. Mutates in place. 
         '''
         data[col_names] = data[col_names].astype(str)
 
     @staticmethod
     def get_train_test_split(X, y, test_size, random_state=1101, is_stratify=False):
+        '''
+        Returns `train_X, test_X, train_Y, test_Y`
+        '''
         # set is_stratify to True in the case of imbalanced data (1-99), so that training data can reflect this imbalance
         train_X, test_X, train_Y, test_Y = train_test_split(X, y, test_size=test_size, random_state=random_state)
         if is_stratify:
@@ -291,6 +306,10 @@ class LinearRegressionUtils:
 
     @staticmethod
     def get_fitted_model(df, formula_string, show_summary=True, show_coefficient_table=False, num_dp=6):
+        '''
+        If intending to transform a variable, which can be the response or a regressor, add a column to
+        `df` first. 
+        '''
         model = smf.ols(formula_string, data=df).fit()
 
         if show_summary:
@@ -322,7 +341,7 @@ class ClassiferEvalUtils:
     @staticmethod
     def get_confusion_matrix(test_y, pred, positive_label, negative_label):
         '''
-        Pred is such that the threshold has already been applied. 
+        `pred` is such that the threshold has already been applied. 
         '''
         tp = np.sum(np.logical_and(test_y == positive_label, pred == positive_label))
         fp = np.sum(np.logical_and(test_y == negative_label, pred == positive_label))
@@ -336,39 +355,47 @@ class ClassiferEvalUtils:
     @staticmethod
     def get_tpr(test_y, pred, positive_label, negative_label):
         '''
-        Pred is such that the threshold has already been applied. 
+        `pred` is such that the threshold has already been applied. 
         '''
         cm = ClassiferEvalUtils.get_confusion_matrix(test_y, pred, positive_label, negative_label)
-        return cm[0, 0] / (cm[0, 0] + cm[0, 1])
+        tp = cm[0, 0]
+        fn = cm[0, 1]
+        return tp / (tp + fn)
 
     @staticmethod
     def get_fpr(test_y, pred, positive_label, negative_label):
         '''
-        Pred is such that the threshold has already been applied. 
+        `pred` is such that the threshold has already been applied. 
         '''
         cm = ClassiferEvalUtils.get_confusion_matrix(test_y, pred, positive_label, negative_label)
-        return cm[1, 0] / (cm[1, 0] + cm[0, 1])
+        tn = cm[1, 1]
+        fp = cm[1, 0]
+        return fp / (fp + tn)
 
     @staticmethod
     def get_fnr(test_y, pred, positive_label, negative_label):
         '''
-        Pred is such that the threshold has already been applied. 
+        `pred` is such that the threshold has already been applied. 
         '''
         cm = ClassiferEvalUtils.get_confusion_matrix(test_y, pred, positive_label, negative_label)
-        return cm[0, 1] / (cm[0, 0] + cm[0, 1])
+        fn = cm[0, 1]
+        tp = cm[0, 0]
+        return fn / (fn + tp)
 
     @staticmethod
     def get_precision(test_y, pred, positive_label, negative_label):
         '''
-        Pred is such that the threshold has already been applied. 
+        `pred` is such that the threshold has already been applied. 
         '''
         cm = ClassiferEvalUtils.get_confusion_matrix(test_y, pred, positive_label, negative_label)
-        return cm[0, 0] / (cm[0, 0] + cm[1, 0])
+        tp = cm[0, 0]
+        fp = cm[1, 0]
+        return tp / (tp + fp)
 
     @staticmethod
     def get_accuracy(test_y, pred, positive_label, negative_label):
         '''
-        Pred is such that the threshold has already been applied. 
+        `pred` is such that the threshold has already been applied. 
         '''
         cm = ClassiferEvalUtils.get_confusion_matrix(test_y, pred, positive_label, negative_label)
         return (cm[0, 0] + cm[1, 1]) / cm.sum()
@@ -376,10 +403,10 @@ class ClassiferEvalUtils:
     @staticmethod
     def plot_roc(test_y, pred_prob, positive_label):
         '''
-        Pred_prob is such that the threshold has NOT been applied. 
+        `pred_prob` is such that the threshold has NOT been applied. 
         '''
         test_y = np.where(test_y == positive_label, 1, 0)
-        fpr, tpr, _ = roc_curve(test_y, pred_prob)
+        fpr, tpr, _ = roc_curve(test_y, pred_prob) # the last returned value are the thresholds
 
         auc_value = roc_auc_score(test_y, pred_prob)
         
@@ -406,20 +433,22 @@ class KNearestNeighbourUtils:
     def scale_data(train_df_wo_label, test_df_wo_label=None):
         '''
         Ensure no label column. 
-
-        Ensure regressors in the matrix are non-categorical. 
-
+        
+        Ensure regressors in the matrix are either quantitative or categorical, ordinal. 
+        
         Returns a copy of the original input df that has been transformed. 
         '''
         mean = train_df_wo_label.mean().values
         sd = np.std(train_df_wo_label, ddof=0).values
         scaler = StandardScaler()
         normalised_train_df = scaler.fit_transform(train_df_wo_label.copy())
-
+        normalised_train_df = pd.DataFrame(normalised_train_df, columns=train_df_wo_label.columns)
+        
         if test_df_wo_label is None:
             return normalised_train_df
-        
+                
         normalised_test_df = (test_df_wo_label.copy() - mean) / sd
+        normalised_test_df = pd.DataFrame(normalised_test_df, columns=test_df_wo_label.columns)
         return normalised_train_df, normalised_test_df
 
     @staticmethod
@@ -429,7 +458,15 @@ class KNearestNeighbourUtils:
         return knn
 
     @staticmethod
-    def get_predictions_using_knn_model(knn_model, test_x, target_class):
+    def get_prediction_using_knn_model(knn_model, test_x):
+        '''
+        Returns probability of being the target class. 
+        '''
+        pred = knn_model.predict(test_x)
+        return pred
+
+    @staticmethod
+    def get_predicted_probabilities_using_knn_model(knn_model, test_x, target_class):
         '''
         Returns probability of being the target class. 
         '''
@@ -437,17 +474,22 @@ class KNearestNeighbourUtils:
         return pred
     
     @staticmethod
-    def train_and_test_different_k_for_knn(train_x, train_y, test_x, test_y, k_vals:list, target_class, non_target_class, list_eval_func:list, threshold=0.5):
+    def train_and_test_different_k_for_knn(train_x, train_y, test_x, test_y, k_vals:list, target_class:int, non_target_class:int, list_eval_func:list, threshold=None):
         '''
         Results returned in the following format. 
 
         The columns represent the k_value and the rows represent the metric score for the value of k. 
+
+        If `threshold` is set as None, the majority rule is used. 
         '''
         eval_res_list = np.zeros((len(list_eval_func), len(k_vals)))
         for i in range(len(k_vals)):
             trained_knn_model = KNearestNeighbourUtils.train_KNN_model(train_x, train_y, k_vals[i])
-            pred = KNearestNeighbourUtils.get_predictions_using_knn_model(trained_knn_model, test_x, target_class)
-            pred = np.where(pred <= threshold, non_target_class, target_class)
+            if threshold is None:
+                pred = KNearestNeighbourUtils.get_prediction_using_knn_model(trained_knn_model, test_x)
+            else:
+                pred = KNearestNeighbourUtils.get_predicted_probabilities_using_knn_model(trained_knn_model, test_x, target_class)
+                pred = np.where(pred <= threshold, non_target_class, target_class)
 
             for j in range(len(list_eval_func)):
                 eval_func = list_eval_func[j]
@@ -457,7 +499,7 @@ class KNearestNeighbourUtils:
         return eval_res_list
 
     @staticmethod
-    def perform_n_fold_cv_for_knn(X, y, num_neighbours:int, num_folds, target_class, non_target_class, list_eval_function:list, threshold=0.5, random_state=1101, is_imbalanced=False):
+    def perform_n_fold_cv_for_knn(X, y, num_neighbours:int, num_folds, target_class, non_target_class, list_eval_function:list, threshold=None, random_state=1101, is_imbalanced=False):
         kf = KFold(n_splits=num_folds, shuffle=True, random_state=random_state)
         if is_imbalanced:
             kf = StratifiedKFold(n_splits=num_folds, shuffle=True, random_state=random_state)
@@ -484,7 +526,7 @@ class DecisionTreeUtils:
     @staticmethod
     def encode_test_data(test_df_no_label, encoded_train_data, fill_value=0):
         test_encoded = pd.get_dummies(test_df_no_label)
-        # be default, fill_value here is NA
+        # be default, fill_value here is NA, but we feed in 0 here if nothing is input into this function
         test_encoded = test_encoded.reindex(columns=encoded_train_data.columns, fill_value=fill_value)
         return test_encoded
 
@@ -530,9 +572,9 @@ class DecisionTreeUtils:
         '''
         Ensure train and test regressor matrices are encoded. 
 
-        Indicate the functions to use under list_eval_func. If left as None, by default, the accuracy function will run. 
+        Indicate the functions to use under `list_eval_func`. If left as None, by default, the accuracy function will run. 
 
-        When multiple classes are present, leave list_eval_func as None. 
+        When multiple classes are present, leave `list_eval_func` as None. 
         '''
         kf = KFold(n_splits=num_folds, shuffle=True, random_state=random_state)
         if is_imbalanced:
@@ -593,7 +635,7 @@ class LogisticRegressionUtils:
     @staticmethod
     def convert_response_to_numeric(data, response_name, target_class):
         '''
-        Returns void. Mutates in place. 
+        Returns `void`. Mutates in place. 
         '''
         data[response_name] = np.where(data[response_name] == target_class, 1, 0)
 
@@ -617,7 +659,7 @@ class LogisticRegressionUtils:
         '''
         Only 1 mode: predicted probabilities are returned
         '''
-        pred = model.predict(test_df)
+        pred = model.predict(test_df) # directly gives predicted probability
         return pred
 
 # ==========================================
@@ -637,11 +679,13 @@ class KMeansUtils:
         sd = np.std(train_df_wo_label, ddof=0).values
         scaler = StandardScaler()
         normalised_train_df = scaler.fit_transform(train_df_wo_label.copy())
+        normalised_train_df = pd.DataFrame(normalised_train_df, columns=train_df_wo_label.columns)
     
         if test_df_wo_label is None:
             return normalised_train_df
             
         normalised_test_df = (test_df_wo_label.copy() - mean) / sd
+        normalised_test_df = pd.DataFrame(normalised_test_df, columns=test_df_wo_label.columns)
         return normalised_train_df, normalised_test_df
 
     @staticmethod
@@ -684,7 +728,7 @@ class KMeansUtils:
         '''
         Shows how clusters look like in multiple dimensions. 
 
-        Ensure that the regressors in the matrix are scaled and quantitative. 
+        Ensure that the regressors in the matrix are scaled and quantitative/categorical ordinal. 
         '''
         labels = model.fit_predict(train_regressor_df)
         label_vals = set()
