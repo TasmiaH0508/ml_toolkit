@@ -775,6 +775,9 @@ class AssociationRulesUtils:
 
     @staticmethod
     def get_encoded_data(transations_list:list):
+        '''
+        Use `get_transactions` to get the transactions as a list and pass it into this function to get the encoded matrix
+        '''
         te = TransactionEncoder()
         basket_array = te.fit(transations_list).transform(transations_list)
         basket = pd.DataFrame(
@@ -800,7 +803,9 @@ class AssociationRulesUtils:
     @staticmethod
     def get_metrics_for_itemset(frequent_itemsets_df, metric='confidence', threshold=0.01, sort_by=None, is_ascending=False, keep_cols=('rule', 'support', 'confidence', 'lift', 'leverage')):
         '''
-        The metric argument is for choosing the column in the returned metrics dataframe will be filtered by, using a threshold value, as input into the function. 
+        Retrieve the `frequent_itemsets_df` based on some minimum support using the function `get_frequent_itemsets` first
+
+        The `metric` argument is for choosing the column in the returned metrics dataframe will be filtered by, using `threshold`, as input into the function. 
         '''
         rules = association_rules(frequent_itemsets_df, metric=metric, min_threshold=threshold)
 
